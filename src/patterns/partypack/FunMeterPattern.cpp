@@ -100,9 +100,7 @@ void modeLabel(M5Canvas& canvas, const Face& face, Mode mode) {
   }
 }
 
-// A sliding brass shoe rides in the dark slot under the top lip. The
-// lacquered strip hangs in front of the numbers. Retain subpixel precision
-// as it settles and cast a soft shadow away from the single overhead bulb.
+// The pointer hangs from the top slot in front of the numbers.
 void pointer(const Face& face, float value) {
   const float x = kScaleLeft + kScaleWidth * value * .01f;
   const float offset = (x - 233) / 150.f;
@@ -114,8 +112,7 @@ void pointer(const Face& face, float value) {
     const float cast = distance - offset * 4.5f - 1.4f;
     const int shade = int(10.f / (1.f + .17f * cast * cast));
     const int coverage = std::clamp(int((2.75f - gap) * 32), 0, 32);
-    // Smooth the bright stripe as well as the outline to avoid shimmering
-    // when the spring moves the pointer a fraction of a pixel per frame.
+    // Smooth the highlight at fractional pixel positions.
     const float glint = distance + .93f;
     const int bright = std::clamp(int(32 * (1.95f - gap)), 0, 32);
     uint16_t red = blend(rgb565(112, 10, 3), rgb565(252, 28, 10), bright);

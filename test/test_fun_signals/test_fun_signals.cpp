@@ -94,6 +94,53 @@ static void test_recurring_kicks_at_multiple_tempos_count_as_music_only() {
   }
 }
 
+static void test_kick_harmonics_with_weak_bass_and_a_louder_melody() {
+  for (int bpm : {100, 126, 145}) {
+    fx::AudioAnalyzer audio;
+    fx::FunSignals detector;
+    int16_t samples[256];
+    int active = 0;
+    for (int i = 0; i < 500; ++i) {
+      for (int j = 0; j < 256; ++j) {
+        const float t = (i * 256 + j) / 16000.f;
+        const float age = std::fmod(t, 60.f / bpm);
+        const float kick = std::exp(-age / .066f) *
+            (.05f * std::sin(kTau * 62 * age) + std::sin(kTau * 186 * age));
+        const float click = std::exp(-age / .009f) * std::sin(kTau * 4120 * age);
+        const float lead = std::sin(kTau * 440 * t) + .4f * std::sin(kTau * 660 * t);
+        samples[j] = static_cast<int16_t>(600 * (lead + .65f * kick + .45f * click));
+      }
+      audio.push(samples, 256);
+      detector.listen(.016f, audio);
+      if (i >= 250 && detector.music() > .1f) ++active;
+    }
+    TEST_ASSERT_TRUE(active > 225);
+    detector.clearAudio();
+    TEST_ASSERT_EQUAL_FLOAT(0, detector.music());
+  }
+}
+
+static void test_kicks_continue_through_gaps_in_the_melody() {
+  fx::AudioAnalyzer audio;
+  fx::FunSignals detector;
+  int16_t samples[256];
+  for (int i = 0; i < 625; ++i) {
+    for (int j = 0; j < 256; ++j) {
+      const float t = (i * 256 + j) / 16000.f;
+      const float age = std::fmod(t, 60.f / 126);
+      const float kick = std::exp(-age / .065f) * std::sin(kTau * 186 * age);
+      const float lead = t < 3.f || age < .38f ? std::sin(kTau * 440 * t) : 0;
+      const float hat = std::fmod(age + 30.f / 126, 60.f / 126);
+      const float tick = std::exp(-hat / .012f) * std::sin(kTau * 4120 * hat);
+      samples[j] = static_cast<int16_t>(600 * (lead + .7f * kick + (t < 5 ? .4f * tick : 0)));
+    }
+    audio.push(samples, 256);
+    detector.listen(.016f, audio);
+    if (i > 200) TEST_ASSERT_TRUE(detector.music() > .4f);
+    TEST_ASSERT_EQUAL_FLOAT(0, detector.laughter());
+  }
+}
+
 static void test_short_repeated_voiced_bursts_score_more_with_repetition() {
   for (int fps : {25, 40, 60}) {
     Trial shortRun, longRun;
@@ -103,6 +150,30 @@ static void test_short_repeated_voiced_bursts_score_more_with_repetition() {
     TEST_ASSERT_TRUE(longRun.laughter > .9f);
     TEST_ASSERT_EQUAL_FLOAT(0, longRun.music);
     TEST_ASSERT_TRUE(longRun.high > shortRun.high + 25);
+  }
+}
+
+static void test_quiet_room_noise_does_not_count_as_laughter() {
+  for (int level : {0, 240, 500, 1000}) {
+    fx::AudioAnalyzer audio;
+    fx::FunSignals detector;
+    uint32_t random = 517;
+    int16_t samples[256];
+    for (int i = 0; i < 1125; ++i) {
+      for (int j = 0; j < 256; ++j) {
+        const float t = (i * 256 + j) / 16000.f;
+        random = 1664525u * random + 1013904223u;
+        const float noise = static_cast<float>(random >> 8) / 8388608.f - 1.f;
+        const float hum = (70 + 8 * std::sin(kTau * 5 * t)) * std::sin(kTau * 500 * t);
+        const float room = level ? level * noise : hum + 12 * std::sin(kTau * 1500 * t);
+        const float laugh = i < 1000 ? 0 : 3000 * sample(Sound::Burst, t - 16, .2f);
+        samples[j] = static_cast<int16_t>(room + laugh);
+      }
+      audio.push(samples, 256);
+      detector.listen(.016f, audio);
+      if (i < 1000) TEST_ASSERT_EQUAL_FLOAT(0, detector.laughter());
+    }
+    TEST_ASSERT_TRUE(detector.laughter() > .3f);
   }
 }
 
@@ -180,7 +251,10 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_silence_steady_bass_and_irregular_thumps_do_not_score);
   RUN_TEST(test_recurring_kicks_at_multiple_tempos_count_as_music_only);
+  RUN_TEST(test_kick_harmonics_with_weak_bass_and_a_louder_melody);
+  RUN_TEST(test_kicks_continue_through_gaps_in_the_melody);
   RUN_TEST(test_short_repeated_voiced_bursts_score_more_with_repetition);
+  RUN_TEST(test_quiet_room_noise_does_not_count_as_laughter);
   RUN_TEST(test_long_syllables_and_a_lone_burst_do_not_score);
   RUN_TEST(test_dance_needs_repeat_motion_and_gets_a_tempo_bonus);
   RUN_TEST(test_pause_and_reset_clear_history_and_silence_releases_signals);

@@ -23,34 +23,17 @@ void FunMeter::start(Mode mode) {
   oldest_ = 0;
   sum_ = 0.0;
   fill_ = partial_ = 0.0f;
-
-  // Live readings take about 300 ms to reach 99% of a step, with a small
-  // swing past it. Critical damping keeps held readings from falling back.
-  NeedleConfig config;
-  config.max = 100.0f;
-  config.frequency = mode == Mode::RealTime ? 2.2f : 4.0f;
-  config.damping = mode == Mode::RealTime ? 0.8f : 1.0f;
-  config.bounce = 0.15f;
-  pointer_ = Needle(config);
 }
 
 float FunMeter::update(float dt, float score) {
   if (!(dt > 0.0f) || !std::isfinite(dt)) return value_;
   if (!std::isfinite(score) || score < 0.0f) score = 0.0f;
   if (score > 100.0f) score = 100.0f;
-  // Even a very long pause costs at most one window of work.
-  if (dt > kSeconds) dt = kSeconds;
 
   if (mode_ == Mode::AverageMax) {
-    updateAverage(dt, score);
-  } else {
-    if (mode_ == Mode::RealTime || score > value_) value_ = score;
-    // Needle integrates at most a tenth of a second per call.
-    while (dt > 0.0f) {
-      const float step = std::fmin(dt, 0.1f);
-      pointer_.update(step, value_);
-      dt -= step;
-    }
+    updateAverage(std::fmin(dt, float(kSeconds)), score);
+  } else if (mode_ == Mode::RealTime || score > value_) {
+    value_ = score;
   }
   return value_;
 }
@@ -68,7 +51,6 @@ void FunMeter::updateAverage(float dt, float score) {
     const double current = sum_ - history_[oldest_] * fill_ + partial_;
     const float mean = static_cast<float>(current / kSlots);
     if (mean > value_) value_ = std::fmin(mean, 100.0f);
-    pointer_.update(part / kSlotsPerSecond, value_);
 
     if (fill_ >= 1.0f) {
       sum_ = current;

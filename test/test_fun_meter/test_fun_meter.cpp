@@ -74,39 +74,34 @@ static void test_average_weights_elapsed_time_including_partial_slots() {
   FunMeter meter;
   meter.update(0.007f, 90.0f);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.21f, meter.value());
+  TEST_ASSERT_EQUAL_FLOAT(meter.value(), meter.needle());
   meter.update(0.493f, 30.0f);
   run(meter, 250, 12.0f, 0.01f);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 15.14f, meter.value());
 }
 
-static void test_live_needle_has_inertia_a_small_overshoot_and_a_return_spring() {
+static void test_real_time_tracks_each_frame() {
   FunMeter meter;
   meter.nextMode();
-  TEST_ASSERT_EQUAL_FLOAT(80.0f, meter.update(0.01f, 80.0f));
-  TEST_ASSERT_TRUE(meter.needle() > 0.0f && meter.needle() < 5.0f);
-  run(meter, 29, 80.0f, 0.01f);
-  TEST_ASSERT_FLOAT_WITHIN(1.0f, 80.0f, meter.needle());
-  run(meter, 8, 80.0f, 0.01f);
-  TEST_ASSERT_TRUE(meter.needle() > 80.0f && meter.needle() < 82.0f);
-  meter.update(0.01f, 0.0f);
-  TEST_ASSERT_EQUAL_FLOAT(0.0f, meter.value());
-  TEST_ASSERT_TRUE(meter.needle() > 70.0f);
-  run(meter, 60, 0.0f);
-  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, meter.needle());
+  const float scores[] = {80, 15, 100, 100, 0};
+  for (float score : scores) {
+    TEST_ASSERT_EQUAL_FLOAT(score, meter.update(0.01f, score));
+    TEST_ASSERT_EQUAL_FLOAT(score, meter.needle());
+  }
 }
 
-static void test_record_peak_captures_a_single_frame_before_needle_lag() {
+static void test_record_peak_shows_a_single_frame_immediately() {
   FunMeter meter;
   meter.nextMode();
   meter.nextMode();
   meter.update(0.005f, 95.0f);
   TEST_ASSERT_EQUAL_FLOAT(95.0f, meter.value());
-  TEST_ASSERT_TRUE(meter.needle() < 5.0f);
+  TEST_ASSERT_EQUAL_FLOAT(95.0f, meter.needle());
   run(meter, 360, 7.0f);
   TEST_ASSERT_EQUAL_FLOAT(95.0f, meter.value());
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 95.0f, meter.needle());
   meter.update(0.01f, 99.0f);
-  TEST_ASSERT_EQUAL_FLOAT(99.0f, meter.value());
+  TEST_ASSERT_EQUAL_FLOAT(99.0f, meter.needle());
 }
 
 static void test_held_pointers_never_drop_or_swing_past_the_record() {
@@ -116,7 +111,7 @@ static void test_held_pointers_never_drop_or_swing_past_the_record() {
       const float before = meter.needle();
       meter.update(1.0f / 60.0f, i < 120 ? 70.0f : (i < 300 ? 93.0f : 0.0f));
       TEST_ASSERT_TRUE(meter.needle() >= before);
-      TEST_ASSERT_TRUE(meter.needle() <= meter.value() + 0.001f);
+      TEST_ASSERT_EQUAL_FLOAT(meter.value(), meter.needle());
     }
     meter.nextMode();
     meter.nextMode();
@@ -150,11 +145,7 @@ static void test_bad_data_and_long_steps_cannot_break_the_meter() {
     TEST_ASSERT_EQUAL_FLOAT(0.0f, meter.value());
     meter.update(100000.0f, 300.0f);
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 100.0f, meter.value());
-    // The averaged drive ramps from zero for three seconds. The needle
-    // still trails it slightly as the ramp ends, then settles at the stop.
-    TEST_ASSERT_TRUE(meter.needle() > 96.0f && meter.needle() <= 100.0f);
-    run(meter, 60, 100.0f);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 100.0f, meter.needle());
+    TEST_ASSERT_EQUAL_FLOAT(100.0f, meter.needle());
     meter.nextMode();
   }
 }
@@ -165,8 +156,8 @@ int main(int, char**) {
   RUN_TEST(test_average_max_starts_with_zeros_and_holds_the_best_three_seconds);
   RUN_TEST(test_window_slides_continuously_across_three_second_boundaries);
   RUN_TEST(test_average_weights_elapsed_time_including_partial_slots);
-  RUN_TEST(test_live_needle_has_inertia_a_small_overshoot_and_a_return_spring);
-  RUN_TEST(test_record_peak_captures_a_single_frame_before_needle_lag);
+  RUN_TEST(test_real_time_tracks_each_frame);
+  RUN_TEST(test_record_peak_shows_a_single_frame_immediately);
   RUN_TEST(test_held_pointers_never_drop_or_swing_past_the_record);
   RUN_TEST(test_rates_agree_on_score_and_pointer_motion);
   RUN_TEST(test_bad_data_and_long_steps_cannot_break_the_meter);

@@ -92,6 +92,9 @@ void checkResponse(int size, Source source, int taps) {
     ++frame.frame;
     frame.timeMs += 16;
     meter.render(canvas, frame);
+    if (taps == 1 && source == Source::Beat && !beat && changed(223, 57, 21, 21)) {
+      require(changed(110, 177, 265, 44), "Needle lagged the first beat");
+    }
     laugh |= changed(126, 57, 21, 21);
     beat |= changed(223, 57, 21, 21);
     move |= changed(318, 57, 21, 21);
@@ -105,6 +108,51 @@ void checkResponse(int size, Source source, int taps) {
   require(changed(110, 177, 265, 44) == (source != Source::Quiet && taps != 1),
           "Needle must hold only in Average Max and Record Peak");
   require(!changed(110, 47, 245, 43), "Lamps must fade even while holding a reading");
+}
+
+// Approximate bass roll-off at the speaker and microphone.
+struct HighPass {
+  float previous = 0, output = 0;
+  float filter(float x, float coefficient) {
+    output = coefficient * (output + x - previous);
+    previous = x;
+    return output;
+  }
+};
+
+void checkFilteredBeat(int size) {
+  M5Canvas canvas;
+  canvas.setColorDepth(16);
+  require(canvas.createSprite(size, size), "Filtered beat canvas allocation");
+  FunMeterPattern meter;
+  meter.begin(size, size);
+  fx::AudioAnalyzer audio;
+  FrameInfo frame = {0, .016f, 0, {}, audio, "", {0, 1, 0}};
+  meter.render(canvas, frame);
+  const int pad = (size - kFace) / 2;
+  const int lamp = (68 + pad) * size + 233 + pad;
+  const auto* pixels = static_cast<const uint16_t*>(canvas.getBuffer());
+  const auto dark = pixels[lamp];
+  const int laugh = (68 + pad) * size + 136 + pad;
+  const auto quiet = pixels[laugh];
+  DemoBeat beat(16000);
+  HighPass speaker, mic;
+  int lit = 0;
+  for (int i = 0; i < 500; ++i) {
+    int16_t samples[256];
+    for (auto& sample : samples) {
+      const float x = speaker.filter(beat.next(), .936f);
+      sample = static_cast<int16_t>(.25f * mic.filter(x, .927f));
+    }
+    audio.push(samples, 256);
+    meter.audioBlock(frame.dt, audio);
+    ++frame.frame;
+    frame.timeMs += 16;
+    meter.render(canvas, frame);
+    require(pixels[laugh] == quiet, "LAUGH lit with filtered music");
+    if (i >= 250 && pixels[lamp] != dark) ++lit;
+  }
+  require(lit > 200, "BEAT stayed dark with filtered music");
 }
 
 // Only frames without audio count toward the timeout.
@@ -122,6 +170,10 @@ void checkAudioTimeout() {
     ++frame.frame;
     meter.render(canvas, frame);
   };
+  render(160);
+  frame.touch.down = true;
+  render(16);  // Real Time
+  frame.touch.down = false;
   render(16);
   const Pixels rest = capture(canvas);
   auto lit = [&]() {
@@ -151,6 +203,7 @@ void checkAudioTimeout() {
   require(lit(), "Audio cleared before 250 ms");
   render(16);
   require(!lit(), "Audio still active after 256 ms without samples");
+  require(capture(canvas) == rest, "Needle lagged the audio timeout");
 }
 }  // namespace
 
@@ -202,11 +255,13 @@ int main() {
   b.render(watch, frame);
   require(capture(watch) == first, "Reopening Fun Meter did not reset it");
   for (int size : {466, 468}) {
+    checkFilteredBeat(size);
     for (Source source : {Source::Quiet, Source::Laugh, Source::Beat, Source::Move}) {
       for (int taps = 0; taps < 3; ++taps) checkResponse(size, source, taps);
     }
   }
   checkAudioTimeout();
+  std::puts("PASS: BEAT lamp with bass-filtered music at 466 and 468");
   std::puts("PASS: audio timeout with and without queued blocks");
   std::puts("PASS: isolated lamp and needle responses, all modes at 466 and 468");
   std::puts("PASS: Orbits to Fun Meter, 381 matching frames at 466 and 468, all modes and re-entry");

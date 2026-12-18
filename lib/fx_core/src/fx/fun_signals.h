@@ -25,8 +25,12 @@ class FunSignals {
     int count = 0;
     void hit(float minGap, float maxGap, float jitter);
   };
-  Rhythm kicks_, bursts_, steps_;
+  void strike(Rhythm& rhythm, float jitter);
+
+  Rhythm kicks_, drums_, ticks_, bursts_, steps_;
   float laugh_ = 0, beat_ = 0, move_ = 0;
+  float drumMean_ = 0, tickMean_ = 0, lastDrum_ = 0, lastTick_ = 0;
+  float backingTime_ = 0, beatPeriod_ = 0, beatAge_ = 0;
   float bassMean_ = 0, bassPeak_ = 0;
   float voiceMean_ = 0, voicePeak_ = 0, width_ = 0;
   float timbre_ = 0, previousTimbre_ = 0;
